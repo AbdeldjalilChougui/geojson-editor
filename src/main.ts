@@ -35,6 +35,51 @@ import {
 } from "./lib/model";
 import type { FeatureCollection, Geometry, JsonObject } from "./lib/types";
 
+import { IControl, Map } from 'maplibre-gl';
+
+class LayerToggleControl implements IControl {
+  private element: HTMLDivElement;
+
+  constructor() {
+    this.element = document.createElement('div');
+    this.element.className = 'maplibregl-ctrl maplibre-gl-ctrl-group';
+
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.innerText = '🗺️'; // Map icon
+    button.title = 'Toggle Street/Satellite View';
+    button.style.cursor = 'pointer';
+    button.style.width = '30px';
+    button.style.height = '30px';
+    button.style.display = 'flex';
+    button.style.alignItems = 'center';
+    button.style.justifyContent = 'center';
+    button.style.fontSize = '16px';
+
+    this.element.appendChild(button);
+  }
+
+  onAdd(map: Map) {
+    const button = this.element.querySelector('button');
+
+    button?.addEventListener('click', () => {
+      const currentVisibility = map.getLayoutProperty('satellite-layer', 'visibility');
+      const newVisibility = currentVisibility === 'visible' ? 'none' : 'visible';
+
+      map.setLayoutProperty('satellite-layer', 'visibility', newVisibility);
+
+      // Update button appearance to signal active state
+      button.style.backgroundColor = newVisibility === 'visible' ? '#d1d1d1' : '#fff';
+    });
+
+    return this.element;
+  }
+
+  onRemove() {
+    this.element.parentNode?.removeChild(this.element);
+  }
+}
+
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
 let safeStorage: Storage | null = null;
@@ -90,6 +135,29 @@ function readOnlyCollection() {
 
 function addReadOnlyLayers() {
   map.addSource("ro", { type: "geojson", data: readOnlyCollection() as never });
+
+  // Satellite source
+  map.addSource('satellite-tiles', {
+    type: 'raster',
+    tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
+    tileSize: 256,
+    // Official Esri World Imagery attribution
+    attribution: 'Tiles © Esri &mdash; Source: Esri, Maxar, NASA',
+  });
+
+  // Satellite layer
+  map.addLayer({
+    id: 'satellite-layer',
+    type: 'raster',
+    source: 'satellite-tiles',
+    layout: {
+      visibility: 'none',
+    },
+  });
+
+  // Instantiate and add the layer control
+  const layerControl = new LayerToggleControl();
+  map.addControl(layerControl, 'top-right');
   map.addLayer({ id: "ro-fill", type: "fill", source: "ro", filter: ["==", ["geometry-type"], "Polygon"], paint: { "fill-color": "#7c3aed", "fill-opacity": 0.2 } });
   map.addLayer({ id: "ro-line", type: "line", source: "ro", paint: { "line-color": "#7c3aed", "line-width": 2 } });
   map.addLayer({ id: "ro-point", type: "circle", source: "ro", filter: ["==", ["geometry-type"], "Point"], paint: { "circle-color": "#7c3aed", "circle-radius": 5 } });
