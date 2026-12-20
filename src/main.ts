@@ -35,6 +35,195 @@ import {
 } from "./lib/model";
 import type { FeatureCollection, Geometry, JsonObject } from "./lib/types";
 
+import { IControl, Map } from 'maplibre-gl';
+import { DEFAULT_SATELLITE_MAXZOOM, setupSatelliteSource } from './mapUtils';
+
+class SettingsMenuControl implements IControl {
+  private element: HTMLDivElement;
+  private menu: HTMLDivElement;
+
+  constructor() {
+    this.element = document.createElement('div');
+    this.element.className = 'maplibregl-ctrl';
+    this.element.style.position = 'relative';
+
+    const trigger = document.createElement('button');
+    trigger.type = 'button';
+    trigger.className = 'maplibregl-ctrl-group';
+    trigger.innerText = '⚙️';
+    trigger.title = 'Settings';
+    trigger.style.cursor = 'pointer';
+    trigger.style.width = '30px';
+    trigger.style.height = '30px';
+    trigger.style.display = 'flex';
+    trigger.style.alignItems = 'center';
+    trigger.style.justifyContent = 'center';
+    trigger.style.fontSize = '16px';
+
+    this.menu = document.createElement('div');
+    this.menu.style.position = 'absolute';
+    this.menu.style.right = '0';
+    this.menu.style.top = '35px';
+    this.menu.style.backgroundColor = 'white';
+    this.menu.style.border = '1px solid #ccc';
+    this.menu.style.borderRadius = '4px';
+    this.menu.style.boxShadow = '0 2px 4px rgba(0,0,0,0.2)';
+    this.menu.style.display = 'none';
+    this.menu.style.zIndex = '1000';
+    this.menu.style.padding = '10px';
+    this.menu.style.minWidth = '180px';
+    this.menu.style.fontFamily = 'sans-serif';
+
+    this.element.appendChild(trigger);
+    this.element.appendChild(this.menu);
+  }
+
+  onAdd(map: Map) {
+    const trigger = this.element.querySelector('button');
+    trigger?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.menu.style.display = this.menu.style.display === 'none' ? 'block' : 'none';
+    });
+
+    map.on('click', () => { this.menu.style.display = 'none'; });
+
+    const label = document.createElement('div');
+    label.innerText = 'Satellite Max Zoom:';
+    label.style.fontSize = '12px';
+    label.style.marginBottom = '5px';
+    label.style.color = '#666';
+
+    const input = document.createElement('input');
+    input.type = 'number';
+    input.value = DEFAULT_SATELLITE_MAXZOOM.toString();
+    input.style.width = '60px';
+    input.style.marginRight = '10px';
+    input.style.padding = '4px';
+
+    const applyBtn = document.createElement('button');
+    applyBtn.innerText = 'Apply';
+    applyBtn.style.cursor = 'pointer';
+    applyBtn.style.padding = '4px 8px';
+
+    applyBtn.onclick = () => {
+      const newZoom = parseInt(input.value);
+
+      // Capture current visibility to prevent the layer from disappearing on Apply
+      const currentVisibility = map.getLayoutProperty('satellite-layer', 'visibility') as 'visible' | 'none' || 'none';
+
+      setupSatelliteSource(map, newZoom, currentVisibility);
+      this.menu.style.display = 'none';
+    };
+
+    this.menu.appendChild(label);
+    this.menu.appendChild(input);
+    this.menu.appendChild(applyBtn);
+
+    return this.element;
+  }
+
+  onRemove() {
+    this.element.parentNode?.removeChild(this.element);
+  }
+}
+
+class LayerMenuControl implements IControl {
+  private element: HTMLDivElement;
+  private menu: HTMLDivElement;
+
+  constructor() {
+    // Main wrapper
+    this.element = document.createElement('div');
+    this.element.className = 'maplibregl-ctrl';
+    this.element.style.position = 'relative';
+
+    // The Trigger Button (Hamburger/Map icon)
+    const trigger = document.createElement('button');
+    trigger.type = 'button';
+    trigger.className = 'maplibregl-ctrl-group';
+    trigger.innerText = '🗺️';
+    trigger.title = 'Select Map Layer';
+    trigger.style.cursor = 'pointer';
+    trigger.style.width = '30px';
+    trigger.style.height = '30px';
+    trigger.style.display = 'flex';
+    trigger.style.alignItems = 'center';
+    trigger.style.justifyContent = 'center';
+    trigger.style.fontSize = '16px';
+
+    // The Menu Container
+    this.menu = document.createElement('div');
+    this.menu.style.position = 'absolute';
+    this.menu.style.right = '0';
+    this.menu.style.top = '35px';
+    this.menu.style.backgroundColor = 'white';
+    this.menu.style.border = '1px solid #ccc';
+    this.menu.style.borderRadius = '4px';
+    this.menu.style.boxShadow = '0 2px 4px rgba(0,0,0,0.2)';
+    this.menu.style.display = 'none'; // Hidden by default
+    this.menu.style.zIndex = '1000';
+    this.menu.style.minWidth = '150px';
+    this.menu.style.padding = '5px 0';
+
+    this.element.appendChild(trigger);
+    this.element.appendChild(this.menu);
+  }
+
+  private createMenuItem(label: string, onClick: () => void) {
+    const item = document.createElement('div');
+    item.innerText = label;
+    item.style.padding = '8px 12px';
+    item.style.cursor = 'pointer';
+    item.style.fontSize = '13px';
+    item.style.color = '#333';
+    item.style.fontFamily = 'sans-serif';
+
+    item.onmouseover = () => (item.style.backgroundColor = '#f0f0f0');
+    item.onmouseout = () => (item.style.backgroundColor = 'transparent');
+    item.onclick = () => {
+      onClick();
+      this.menu.style.display = 'none'; // Close menu after selection
+    };
+
+    return item;
+  }
+
+  onAdd(map: Map) {
+    const trigger = this.element.querySelector('button');
+
+    // Toggle menu visibility
+    trigger?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const isHidden = this.menu.style.display === 'none';
+      this.menu.style.display = isHidden ? 'block' : 'none';
+    });
+
+    // Close menu if clicking anywhere else on the map
+    map.on('click', () => {
+      this.menu.style.display = 'none';
+    });
+
+    // Menu Option 1: OSM
+    const osmItem = this.createMenuItem('Street View', () => {
+      map.setLayoutProperty('satellite-layer', 'visibility', 'none');
+    });
+
+    // Menu Option 2: Satellite
+    const satItem = this.createMenuItem('Satellite View', () => {
+      map.setLayoutProperty('satellite-layer', 'visibility', 'visible');
+    });
+
+    this.menu.appendChild(osmItem);
+    this.menu.appendChild(satItem);
+
+    return this.element;
+  }
+
+  onRemove() {
+    this.element.parentNode?.removeChild(this.element);
+  }
+}
+
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
 let safeStorage: Storage | null = null;
@@ -90,6 +279,10 @@ function readOnlyCollection() {
 
 function addReadOnlyLayers() {
   map.addSource("ro", { type: "geojson", data: readOnlyCollection() as never });
+
+  // Instantiate and add the layer control
+  const layerMenu = new LayerMenuControl();
+  map.addControl(layerMenu, 'top-right');
   map.addLayer({ id: "ro-fill", type: "fill", source: "ro", filter: ["==", ["geometry-type"], "Polygon"], paint: { "fill-color": "#7c3aed", "fill-opacity": 0.2 } });
   map.addLayer({ id: "ro-line", type: "line", source: "ro", paint: { "line-color": "#7c3aed", "line-width": 2 } });
   map.addLayer({ id: "ro-point", type: "circle", source: "ro", filter: ["==", ["geometry-type"], "Point"], paint: { "circle-color": "#7c3aed", "circle-radius": 5 } });
@@ -389,6 +582,13 @@ function wireUi() {
 }
 
 map.on("load", () => {
+  // Initialize the satellite source immediately with the default zoom
+  setupSatelliteSource(map, DEFAULT_SATELLITE_MAXZOOM, 'none');
+
+  // Add the settings control
+  map.addControl(new SettingsMenuControl(), 'top-right');
+
+  // Remaining initialization (terra-draw, etc)
   addReadOnlyLayers();
   draw = new TerraDraw({
     adapter: new TerraDrawMapLibreGLAdapter({ map }),
