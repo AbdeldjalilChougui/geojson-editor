@@ -37,40 +37,94 @@ import type { FeatureCollection, Geometry, JsonObject } from "./lib/types";
 
 import { IControl, Map } from 'maplibre-gl';
 
-class LayerToggleControl implements IControl {
+class LayerMenuControl implements IControl {
   private element: HTMLDivElement;
+  private menu: HTMLDivElement;
 
   constructor() {
+    // Main wrapper
     this.element = document.createElement('div');
-    this.element.className = 'maplibregl-ctrl maplibre-gl-ctrl-group';
+    this.element.className = 'maplibregl-ctrl';
+    this.element.style.position = 'relative';
 
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.innerText = '🗺️'; // Map icon
-    button.title = 'Toggle Street/Satellite View';
-    button.style.cursor = 'pointer';
-    button.style.width = '30px';
-    button.style.height = '30px';
-    button.style.display = 'flex';
-    button.style.alignItems = 'center';
-    button.style.justifyContent = 'center';
-    button.style.fontSize = '16px';
+    // The Trigger Button (Hamburger/Map icon)
+    const trigger = document.createElement('button');
+    trigger.type = 'button';
+    trigger.className = 'maplibregl-ctrl-group';
+    trigger.innerText = '🗺️';
+    trigger.title = 'Select Map Layer';
+    trigger.style.cursor = 'pointer';
+    trigger.style.width = '30px';
+    trigger.style.height = '30px';
+    trigger.style.display = 'flex';
+    trigger.style.alignItems = 'center';
+    trigger.style.justifyContent = 'center';
+    trigger.style.fontSize = '16px';
 
-    this.element.appendChild(button);
+    // The Menu Container
+    this.menu = document.createElement('div');
+    this.menu.style.position = 'absolute';
+    this.menu.style.right = '0';
+    this.menu.style.top = '35px';
+    this.menu.style.backgroundColor = 'white';
+    this.menu.style.border = '1px solid #ccc';
+    this.menu.style.borderRadius = '4px';
+    this.menu.style.boxShadow = '0 2px 4px rgba(0,0,0,0.2)';
+    this.menu.style.display = 'none'; // Hidden by default
+    this.menu.style.zIndex = '1000';
+    this.menu.style.minWidth = '150px';
+    this.menu.style.padding = '5px 0';
+
+    this.element.appendChild(trigger);
+    this.element.appendChild(this.menu);
+  }
+
+  private createMenuItem(label: string, onClick: () => void) {
+    const item = document.createElement('div');
+    item.innerText = label;
+    item.style.padding = '8px 12px';
+    item.style.cursor = 'pointer';
+    item.style.fontSize = '13px';
+    item.style.color = '#333';
+    item.style.fontFamily = 'sans-serif';
+
+    item.onmouseover = () => (item.style.backgroundColor = '#f0f0f0');
+    item.onmouseout = () => (item.style.backgroundColor = 'transparent');
+    item.onclick = () => {
+      onClick();
+      this.menu.style.display = 'none'; // Close menu after selection
+    };
+
+    return item;
   }
 
   onAdd(map: Map) {
-    const button = this.element.querySelector('button');
+    const trigger = this.element.querySelector('button');
 
-    button?.addEventListener('click', () => {
-      const currentVisibility = map.getLayoutProperty('satellite-layer', 'visibility');
-      const newVisibility = currentVisibility === 'visible' ? 'none' : 'visible';
-
-      map.setLayoutProperty('satellite-layer', 'visibility', newVisibility);
-
-      // Update button appearance to signal active state
-      button.style.backgroundColor = newVisibility === 'visible' ? '#d1d1d1' : '#fff';
+    // Toggle menu visibility
+    trigger?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const isHidden = this.menu.style.display === 'none';
+      this.menu.style.display = isHidden ? 'block' : 'none';
     });
+
+    // Close menu if clicking anywhere else on the map
+    map.on('click', () => {
+      this.menu.style.display = 'none';
+    });
+
+    // Menu Option 1: OSM
+    const osmItem = this.createMenuItem('Street View', () => {
+      map.setLayoutProperty('satellite-layer', 'visibility', 'none');
+    });
+
+    // Menu Option 2: Satellite
+    const satItem = this.createMenuItem('Satellite View', () => {
+      map.setLayoutProperty('satellite-layer', 'visibility', 'visible');
+    });
+
+    this.menu.appendChild(osmItem);
+    this.menu.appendChild(satItem);
 
     return this.element;
   }
@@ -156,8 +210,8 @@ function addReadOnlyLayers() {
   });
 
   // Instantiate and add the layer control
-  const layerControl = new LayerToggleControl();
-  map.addControl(layerControl, 'top-right');
+  const layerMenu = new LayerMenuControl();
+  map.addControl(layerMenu, 'top-right');
   map.addLayer({ id: "ro-fill", type: "fill", source: "ro", filter: ["==", ["geometry-type"], "Polygon"], paint: { "fill-color": "#7c3aed", "fill-opacity": 0.2 } });
   map.addLayer({ id: "ro-line", type: "line", source: "ro", paint: { "line-color": "#7c3aed", "line-width": 2 } });
   map.addLayer({ id: "ro-point", type: "circle", source: "ro", filter: ["==", ["geometry-type"], "Point"], paint: { "circle-color": "#7c3aed", "circle-radius": 5 } });
